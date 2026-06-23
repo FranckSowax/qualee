@@ -79,7 +79,7 @@ export default function ConfirmationPage() {
             <Loader2 className="w-16 h-16 text-pink-600 animate-spin mx-auto mb-4" />
             <h1 className="text-xl font-bold text-gray-900 mb-2">Vérification du paiement</h1>
             <p className="text-gray-500 text-sm mb-4">
-              Nous vérifions votre paiement auprès de E-Billing...
+              Nous vérifions votre paiement auprès de Stripe...
             </p>
             <div className="flex items-center justify-center gap-2 text-xs text-gray-400">
               <Clock className="w-3 h-3" />

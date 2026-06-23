@@ -139,7 +139,7 @@ export function SubscriptionOverlay({ merchant }: SubscriptionOverlayProps) {
           </button>
 
           <p className="text-center text-xs text-gray-400 mt-4">
-            Paiement sécurisé par E-Billing (Mobile Money & Carte bancaire)
+            Paiement sécurisé par Stripe (Carte bancaire)
           </p>
         </div>
       </div>

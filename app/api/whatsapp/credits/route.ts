@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST — Acheter un forfait (pour l'instant sans paiement réel — placeholder eBilling)
+// POST — Acheter un forfait (pour l'instant sans paiement réel — simulation)
 export async function POST(request: NextRequest) {
   try {
     const { merchantId, packId } = await request.json();
@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Forfait invalide' }, { status: 400 });
     }
 
-    // TODO: Intégrer eBilling Mobile Money ici
+    // TODO: Intégrer le paiement Stripe ici
     // Pour l'instant, on crédite directement (simulation)
 
     // Enregistrer l'achat

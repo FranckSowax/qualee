@@ -193,7 +193,7 @@ export default function BillingPage() {
               {isExpired
                 ? 'Votre abonnement a expiré. Renouvelez pour continuer à utiliser toutes les fonctionnalités.'
                 : !hasSubscription
-                  ? 'Choisissez le plan adapté à votre activité. Paiement sécurisé par Mobile Money ou carte bancaire via E-Billing.'
+                  ? 'Choisissez le plan adapté à votre activité. Paiement sécurisé par carte bancaire via Stripe.'
                   : 'Upgradez votre plan pour débloquer plus de fonctionnalités et d\'établissements.'}
             </p>
             <button

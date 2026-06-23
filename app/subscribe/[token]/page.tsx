@@ -60,7 +60,7 @@ export default function SubscribePage() {
 
       const data = await res.json();
 
-      if (!data.success || !data.portal_url) {
+      if (!data.success || !data.checkout_url) {
         setError(data.error || 'Erreur lors de l\'initiation du paiement. Réessayez.');
         setProcessingTier('');
         return;
@@ -73,7 +73,7 @@ export default function SubscribePage() {
         payment_id: data.payment_id,
       }));
 
-      window.location.href = data.portal_url;
+      window.location.href = data.checkout_url;
     } catch {
       setError('Erreur de connexion. Veuillez réessayer.');
       setProcessingTier('');
@@ -261,7 +261,7 @@ export default function SubscribePage() {
 
         {/* Footer */}
         <div className="mt-6 text-center text-xs text-gray-400">
-          <p>Paiement sécurisé par E-Billing (Mobile Money & Carte bancaire)</p>
+          <p>Paiement sécurisé par Stripe (Carte bancaire)</p>
           <p className="mt-1">En cas de problème, contactez-nous sur contact@qualee.fr</p>
         </div>
       </div>

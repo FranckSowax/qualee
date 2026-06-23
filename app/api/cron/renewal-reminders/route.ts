@@ -16,7 +16,7 @@ const APP_URL = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https
  * CRON: Send WhatsApp renewal reminders 1 day before subscription expiry.
  *
  * Called daily by Railway cron or external scheduler.
- * Sends an interactive message with a URL button to renew via E-Billing.
+ * Sends an interactive message with a URL button to renew via Stripe.
  *
  * Auth: Requires CRON_SECRET in query params or Authorization header.
  */

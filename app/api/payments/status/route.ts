@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { validatePaymentToken, markTokenUsed } from '@/lib/payments/tokens';
-import { checkPaymentStatus } from '@/lib/payments/ebilling';
-import { getPlanMonthlyCredits } from '@/lib/payments/plans';
+import { validatePaymentToken } from '@/lib/payments/tokens';
+import { getStripe, mapSessionStatus } from '@/lib/payments/stripe';
+import { fulfillSubscriptionPayment } from '@/lib/payments/fulfillment';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -12,7 +12,8 @@ const supabaseAdmin = createClient(
 /**
  * GET /api/payments/status?external_reference=...&token=...
  *
- * Checks E-Billing payment status and updates subscription on completion.
+ * Checks the Stripe Checkout session status and activates the subscription on
+ * completion. Acts as a fallback to the webhook for prompt UI confirmation.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
     // Check payment exists for this merchant
     const { data: payment } = await supabaseAdmin
       .from('subscription_payments')
-      .select('id, merchant_id, tier, status, amount_eur')
+      .select('id, merchant_id, tier, status, stripe_session_id')
       .eq('external_reference', externalReference)
       .eq('merchant_id', tokenData.merchant_id)
       .single();
@@ -51,58 +52,42 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: true, status: payment.status });
     }
 
-    // Check status via E-Billing backend
-    const statusResult = await checkPaymentStatus(externalReference);
-
-    if (statusResult.status === 'completed') {
-      const now = new Date().toISOString();
-      const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-
-      // Update payment record
-      await supabaseAdmin
-        .from('subscription_payments')
-        .update({ status: 'completed', paid_at: now })
-        .eq('id', payment.id);
-
-      // Get monthly credits for the plan + current balance
-      const monthlyCredits = getPlanMonthlyCredits(payment.tier);
-      const { data: currentMerchant } = await supabaseAdmin
-        .from('merchants')
-        .select('campaign_credits')
-        .eq('id', payment.merchant_id)
-        .single();
-
-      const currentCredits = currentMerchant?.campaign_credits || 0;
-
-      // Update merchant subscription + add monthly credits
-      await supabaseAdmin
-        .from('merchants')
-        .update({
-          subscription_tier: payment.tier,
-          subscription_started_at: now,
-          subscription_expires_at: expiresAt,
-          campaign_credits: currentCredits + monthlyCredits,
-        })
-        .eq('id', payment.merchant_id);
-
-      // Mark token as used
-      await markTokenUsed(token);
-
-      return NextResponse.json({ success: true, status: 'completed', credits_added: monthlyCredits });
+    if (!payment.stripe_session_id) {
+      return NextResponse.json({ success: true, status: 'pending' });
     }
 
-    // Update payment status if changed
-    if (statusResult.status !== payment.status) {
+    // Retrieve the Checkout session from Stripe
+    const session = await getStripe().checkout.sessions.retrieve(payment.stripe_session_id);
+    const mappedStatus = mapSessionStatus(session);
+
+    if (mappedStatus === 'completed') {
+      const paymentIntentId =
+        typeof session.payment_intent === 'string'
+          ? session.payment_intent
+          : session.payment_intent?.id ?? null;
+
+      const result = await fulfillSubscriptionPayment({
+        externalReference,
+        stripePaymentIntentId: paymentIntentId,
+        token,
+      });
+
+      return NextResponse.json({
+        success: true,
+        status: 'completed',
+        credits_added: result.creditsAdded,
+      });
+    }
+
+    // Update payment status if it changed (e.g. expired)
+    if (mappedStatus !== payment.status) {
       await supabaseAdmin
         .from('subscription_payments')
-        .update({ status: statusResult.status })
+        .update({ status: mappedStatus })
         .eq('id', payment.id);
     }
 
-    return NextResponse.json({
-      success: true,
-      status: statusResult.status,
-    });
+    return NextResponse.json({ success: true, status: mappedStatus });
   } catch (error: any) {
     console.error('[PAYMENT STATUS] Error:', error);
     return NextResponse.json({ error: error.message || 'Erreur serveur' }, { status: 500 });

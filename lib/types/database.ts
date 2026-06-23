@@ -116,8 +116,8 @@ export interface SubscriptionPayment {
   amount_eur: number;
   payment_type: SubscriptionPaymentType;
   external_reference: string;
-  ebilling_bill_id: string | null;
-  mysql_init_id: number | null;
+  stripe_session_id: string | null;
+  stripe_payment_intent_id: string | null;
   status: SubscriptionPaymentStatus;
   paid_at: string | null;
   created_at: string;

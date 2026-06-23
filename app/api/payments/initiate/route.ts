@@ -2,24 +2,20 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { validatePaymentToken } from '@/lib/payments/tokens';
 import { getPlan } from '@/lib/payments/plans';
-import {
-  generateExternalReference,
-  formatPhoneNumber,
-  initTransaction,
-  createEBill,
-  getPortalUrl,
-} from '@/lib/payments/ebilling';
+import { generateExternalReference, createCheckoutSession } from '@/lib/payments/stripe';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
+const APP_URL = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://qualee.app';
+
 /**
  * POST /api/payments/initiate
  *
- * Initiates an E-Billing payment for a subscription.
- * Strict flow: init.php FIRST → e_bills → portal URL
+ * Creates a Stripe Checkout Session for a subscription payment and returns the
+ * hosted checkout URL. Fulfillment happens later via the webhook / status poll.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -41,11 +37,14 @@ export async function POST(request: NextRequest) {
     if (!plan) {
       return NextResponse.json({ error: `Plan "${tier}" invalide` }, { status: 400 });
     }
+    if (plan.price_eur <= 0) {
+      return NextResponse.json({ error: `Le plan "${tier}" n'est pas payable en ligne` }, { status: 400 });
+    }
 
     // 3. Get merchant info
     const { data: merchant, error: merchantError } = await supabaseAdmin
       .from('merchants')
-      .select('phone, email, business_name')
+      .select('email, business_name')
       .eq('id', tokenData.merchant_id)
       .single();
 
@@ -55,74 +54,43 @@ export async function POST(request: NextRequest) {
     }
 
     const externalReference = generateExternalReference();
-    const phone = formatPhoneNumber(merchant?.phone);
     const email = tokenData.email || merchant?.email || '';
-    const payerName = tokenData.business_name || merchant?.business_name || 'Marchand Qualee';
     const description = `Abonnement Qualee ${plan.name}`;
-
-    console.log('[PAYMENT] Initiating:', { tier, amount: plan.price_eur, phone, externalReference });
-
-    // ─── STEP 1: init.php (OBLIGATOIRE — TOUJOURS EN PREMIER) ──────────
-    let initResult;
-    try {
-      initResult = await initTransaction({
-        userId: tokenData.merchant_id,
-        amount: plan.price_eur,
-        phone,
-        description,
-        externalReference,
-      });
-    } catch (initError: any) {
-      console.error('[PAYMENT] init.php network error:', initError);
-      return NextResponse.json(
-        { error: 'Impossible de contacter le serveur de paiement. Réessayez.' },
-        { status: 502 }
-      );
-    }
-
-    // Si init échoue → STOP IMMÉDIAT, ne PAS continuer
-    if (!initResult.success) {
-      console.error('[PAYMENT] init.php failed:', initResult.message);
-      return NextResponse.json(
-        { error: initResult.message || 'Erreur initialisation paiement' },
-        { status: 502 }
-      );
-    }
-
-    console.log('[PAYMENT] init.php OK, mysql_id:', initResult.mysql_id);
-
-    // ─── STEP 2: e_bills (SEULEMENT après init réussi) ─────────────────
-    let ebillResult;
-    try {
-      ebillResult = await createEBill({
-        email,
-        phone,
-        amount: plan.price_eur,
-        description,
-        externalReference,
-        payerName,
-      });
-    } catch (ebillError: any) {
-      console.error('[PAYMENT] e_bills network error:', ebillError);
-      return NextResponse.json(
-        { error: 'Impossible de créer la facture. Réessayez.' },
-        { status: 502 }
-      );
-    }
-
-    if (!ebillResult.success || !ebillResult.bill_id) {
-      console.error('[PAYMENT] e_bills failed:', ebillResult.message);
-      return NextResponse.json(
-        { error: ebillResult.message || 'Erreur création facture' },
-        { status: 502 }
-      );
-    }
-
-    console.log('[PAYMENT] e_bills OK, bill_id:', ebillResult.bill_id);
-
-    // 4. Save payment record
     const paymentType = tokenData.purpose === 'renewal_payment' ? 'renewal' : 'new';
 
+    console.log('[PAYMENT] Initiating Stripe checkout:', { tier, amount: plan.price_eur, externalReference });
+
+    // 4. Create Stripe Checkout Session
+    let session;
+    try {
+      session = await createCheckoutSession({
+        amountEur: plan.price_eur,
+        productName: description,
+        email,
+        externalReference,
+        successUrl: `${APP_URL}/subscribe/${token}/confirmation?session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: `${APP_URL}/subscribe/${token}`,
+        metadata: {
+          merchant_id: tokenData.merchant_id,
+          tier,
+          external_reference: externalReference,
+          token,
+          payment_type: paymentType,
+        },
+      });
+    } catch (stripeError: any) {
+      console.error('[PAYMENT] Stripe session error:', stripeError);
+      return NextResponse.json(
+        { error: 'Impossible de créer la session de paiement. Réessayez.' },
+        { status: 502 }
+      );
+    }
+
+    if (!session.url) {
+      return NextResponse.json({ error: 'Session de paiement invalide' }, { status: 502 });
+    }
+
+    // 5. Save payment record
     const { data: payment, error: paymentError } = await supabaseAdmin
       .from('subscription_payments')
       .insert({
@@ -131,8 +99,7 @@ export async function POST(request: NextRequest) {
         amount_eur: plan.price_eur,
         payment_type: paymentType,
         external_reference: externalReference,
-        ebilling_bill_id: ebillResult.bill_id,
-        mysql_init_id: initResult.mysql_id,
+        stripe_session_id: session.id,
         status: 'pending',
       })
       .select('id')
@@ -143,12 +110,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Erreur enregistrement paiement' }, { status: 500 });
     }
 
-    // 5. Return portal URL
-    const portalUrl = getPortalUrl(ebillResult.bill_id);
-
+    // 6. Return Stripe Checkout URL
     return NextResponse.json({
       success: true,
-      portal_url: portalUrl,
+      checkout_url: session.url,
       external_reference: externalReference,
       payment_id: payment.id,
     });
