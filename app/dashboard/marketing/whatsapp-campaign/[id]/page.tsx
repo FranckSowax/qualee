@@ -6,6 +6,7 @@ import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { useTranslation } from 'react-i18next';
 import '@/lib/i18n/config';
 import {
@@ -92,6 +93,7 @@ export default function CampaignReportPage() {
   const { t } = useTranslation();
   const router = useRouter();
   const params = useParams();
+  const { activeMerchantId } = useActiveMerchant();
   const campaignId = params.id as string;
 
   const [merchant, setMerchant] = useState<any>(null);
@@ -108,11 +110,13 @@ export default function CampaignReportPage() {
         return;
       }
 
+      const merchantId = activeMerchantId || user.id;
+
       // Fetch merchant
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', merchantId)
         .single();
       setMerchant(merchantData);
 
@@ -129,8 +133,9 @@ export default function CampaignReportPage() {
         return;
       }
 
-      // Verify ownership
-      if (campaignData.merchant_id !== user.id) {
+      // Verify ownership (active establishment, which RLS already constrains
+      // to the logged-in account or one of its children).
+      if (campaignData.merchant_id !== merchantId) {
         setError('Acces non autorise');
         setLoading(false);
         return;
@@ -150,7 +155,7 @@ export default function CampaignReportPage() {
     };
 
     fetchData();
-  }, [campaignId, router]);
+  }, [campaignId, router, activeMerchantId]);
 
   // ─── Computed stats ─────────────────────────────────────────────────
   const totalSent = messages.filter(m => ['sent', 'delivered', 'read'].includes(m.status)).length;

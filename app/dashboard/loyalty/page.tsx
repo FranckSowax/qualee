@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { useTranslation } from 'react-i18next';
 import '@/lib/i18n/config';
@@ -40,6 +41,7 @@ function LoyaltyPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialTab = (searchParams.get('tab') === 'clients' ? 'clients' : 'config') as 'config' | 'clients';
+  const { activeMerchantId } = useActiveMerchant();
   const [merchant, setMerchant] = useState<Merchant | null>(null);
   const [user, setUser] = useState<any>(null);
   const [clients, setClients] = useState<LoyaltyClient[]>([]);
@@ -69,11 +71,13 @@ function LoyaltyPageContent() {
 
       setUser(user);
 
+      const merchantId = activeMerchantId || user.id;
+
       // Fetch merchant
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', merchantId)
         .single();
 
       if (!merchantData) {
@@ -92,7 +96,7 @@ function LoyaltyPageContent() {
       if (merchantData?.loyalty_card_image_url) setLoyaltyCardPreview(merchantData.loyalty_card_image_url);
 
       // Fetch loyalty clients
-      const clientsRes = await fetch(`/api/loyalty/client?merchantId=${user.id}`);
+      const clientsRes = await fetch(`/api/loyalty/client?merchantId=${merchantId}`);
       if (clientsRes.ok) {
         const clientsData = await clientsRes.json();
         setClients(clientsData.clients || []);
@@ -102,17 +106,17 @@ function LoyaltyPageContent() {
       const { data: allClients } = await supabase
         .from('loyalty_clients')
         .select('id, points, status')
-        .eq('merchant_id', user.id);
+        .eq('merchant_id', merchantId);
 
       const { data: transactions } = await supabase
         .from('points_transactions')
         .select('points, type')
-        .eq('merchant_id', user.id);
+        .eq('merchant_id', merchantId);
 
       const { data: redeemed } = await supabase
         .from('redeemed_rewards')
         .select('id, status')
-        .eq('merchant_id', user.id);
+        .eq('merchant_id', merchantId);
 
       const total_clients = allClients?.length || 0;
       const active_clients = allClients?.filter(c => c.status === 'active').length || 0;
@@ -139,7 +143,7 @@ function LoyaltyPageContent() {
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, [router, activeMerchantId]);
 
   useEffect(() => {
     fetchData();
@@ -198,7 +202,7 @@ function LoyaltyPageContent() {
       const { error } = await supabase
         .from('merchants')
         .update(updates)
-        .eq('id', user.id);
+        .eq('id', activeMerchantId || user.id);
 
       if (error) throw error;
 
@@ -209,7 +213,7 @@ function LoyaltyPageContent() {
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', activeMerchantId || user.id)
         .single();
       setMerchant(merchantData);
     } catch (error: any) {

@@ -9,6 +9,7 @@ import { NotificationDropdown } from '@/components/dashboard/NotificationDropdow
 import { SubscriptionOverlay } from '@/components/dashboard/SubscriptionOverlay';
 import { EXEMPT_EMAILS } from '@/lib/config/admin';
 import { OnboardingGuide } from '@/components/dashboard/OnboardingGuide';
+import { EstablishmentSwitcher } from '@/components/dashboard/EstablishmentSwitcher';
 import { useTranslation } from 'react-i18next';
 import '@/lib/i18n/config';
 import {
@@ -215,6 +216,9 @@ export function DashboardLayout({ children, merchant }: DashboardLayoutProps) {
               </div>
             </div>
           )}
+
+          {/* Establishment switcher (only for multi-location accounts) */}
+          <EstablishmentSwitcher />
 
           {/* Navigation */}
           <nav className="flex-1 px-4 py-4 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-800">

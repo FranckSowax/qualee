@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ export default function ScanPage() {
   const router = useRouter();
   const { t, i18n } = useTranslation();
   const isFr = i18n.language === 'fr';
+  const { activeMerchantId } = useActiveMerchant();
   const [user, setUser] = useState<any>(null);
   const [merchant, setMerchant] = useState<any>(null);
   const [scanResult, setScanResult] = useState<string | null>(null);
@@ -52,7 +54,7 @@ export default function ScanPage() {
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', activeMerchantId || user.id)
         .single();
 
       setMerchant(merchantData);
@@ -65,7 +67,7 @@ export default function ScanPage() {
         scannerRef.current.clear().catch(() => {});
       }
     };
-  }, [router]);
+  }, [router, activeMerchantId]);
 
   useEffect(() => {
     if (merchant && scanStatus === 'scanning') {

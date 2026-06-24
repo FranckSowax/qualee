@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import '@/lib/i18n/config';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -176,6 +177,7 @@ export default function CustomersPage() {
   const router = useRouter();
   const { i18n } = useTranslation(undefined, { useSuspense: false });
   const isFr = i18n.language === 'fr';
+  const { activeMerchantId } = useActiveMerchant();
   const [user, setUser] = useState<any>(null);
   const [merchant, setMerchant] = useState<any>(null);
   const [webCustomers, setWebCustomers] = useState<Customer[]>([]);
@@ -197,10 +199,12 @@ export default function CustomersPage() {
 
       setUser(user);
 
+      const merchantId = activeMerchantId || user.id;
+
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', merchantId)
         .single();
 
       setMerchant(merchantData);
@@ -209,7 +213,7 @@ export default function CustomersPage() {
       const { data: feedbackData } = await supabase
         .from('feedback')
         .select('*')
-        .eq('merchant_id', user.id)
+        .eq('merchant_id', merchantId)
         .order('created_at', { ascending: false });
 
       // Separate customers by workflow type (email vs phone)
@@ -256,7 +260,7 @@ export default function CustomersPage() {
     };
 
     checkAuth();
-  }, [router]);
+  }, [router, activeMerchantId]);
 
   // Update filtered customers when tab or search changes
   useEffect(() => {

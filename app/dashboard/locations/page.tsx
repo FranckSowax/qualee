@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase/client';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { MapPin, Plus, Trash2, Building2, AlertCircle, X, Loader2, Lock, ExternalLink } from 'lucide-react';
+import { MapPin, Plus, Trash2, Building2, AlertCircle, X, Loader2, Lock, ExternalLink, Copy, Check, KeyRound } from 'lucide-react';
 
 interface Location {
   id: string;
@@ -32,6 +32,8 @@ export default function LocationsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [createdCredentials, setCreatedCredentials] = useState<{ email: string; tempPassword: string } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -82,15 +84,24 @@ export default function LocationsPage() {
         return;
       }
 
-      setShowModal(false);
       setFormName('');
       setFormAddress('');
       setFormEmail('');
+      // Show the one-time credentials; keep the modal open on the success panel.
+      setCreatedCredentials(data.credentials || null);
+      if (!data.credentials) setShowModal(false);
       await loadData();
     } catch {
       setError('Erreur inattendue');
     }
     setSubmitting(false);
+  };
+
+  const closeModal = () => {
+    setShowModal(false);
+    setError('');
+    setCreatedCredentials(null);
+    setCopied(false);
   };
 
   const handleDelete = async (locationId: string) => {
@@ -253,15 +264,72 @@ export default function LocationsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-slate-900">Nouvel établissement</h3>
+              <h3 className="text-lg font-bold text-slate-900">
+                {createdCredentials ? 'Établissement créé' : 'Nouvel établissement'}
+              </h3>
               <button
-                onClick={() => { setShowModal(false); setError(''); }}
+                onClick={closeModal}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
+            {createdCredentials ? (
+              <div className="space-y-4">
+                <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-xl p-4">
+                  <KeyRound className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                  <p className="text-sm text-amber-800">
+                    Identifiants de connexion de l&apos;établissement. <strong>Notez-les
+                    maintenant</strong> : le mot de passe ne sera plus affiché. Transmettez-les au
+                    responsable de l&apos;établissement.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-500 mb-1">Email</label>
+                    <div className="px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 font-mono break-all">
+                      {createdCredentials.email}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-500 mb-1">Mot de passe temporaire</label>
+                    <div className="px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 font-mono">
+                      {createdCredentials.tempPassword}
+                    </div>
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(
+                      `Email: ${createdCredentials.email}\nMot de passe: ${createdCredentials.tempPassword}`
+                    );
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                  }}
+                  variant="outline"
+                  className="w-full"
+                >
+                  {copied ? (
+                    <><Check className="w-4 h-4 mr-2 text-green-600" /> Copié</>
+                  ) : (
+                    <><Copy className="w-4 h-4 mr-2" /> Copier les identifiants</>
+                  )}
+                </Button>
+
+                <Button
+                  type="button"
+                  onClick={closeModal}
+                  className="w-full bg-pink-600 hover:bg-violet-700 text-white"
+                >
+                  Terminé
+                </Button>
+              </div>
+            ) : (
+            <>
             {error && (
               <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">
                 {error}
@@ -312,7 +380,7 @@ export default function LocationsPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => { setShowModal(false); setError(''); }}
+                  onClick={closeModal}
                   className="flex-1"
                 >
                   Annuler
@@ -330,6 +398,8 @@ export default function LocationsPage() {
                 </Button>
               </div>
             </form>
+            </>
+            )}
           </div>
         </div>
       )}

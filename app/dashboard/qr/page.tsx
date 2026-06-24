@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import '@/lib/i18n/config';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -69,6 +70,7 @@ export default function QRCodePage() {
   const router = useRouter();
   const { i18n } = useTranslation(undefined, { useSuspense: false });
   const isFr = i18n.language === 'fr';
+  const { activeMerchantId } = useActiveMerchant();
   const [user, setUser] = useState<any>(null);
   const [merchant, setMerchant] = useState<any>(null);
   const [qrCodeUrl, setQrCodeUrl] = useState('');
@@ -91,17 +93,19 @@ export default function QRCodePage() {
       if (!user) { router.push('/auth/login'); return; }
       setUser(user);
 
+      const merchantId = activeMerchantId || user.id;
+
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', merchantId)
         .single();
       setMerchant(merchantData);
 
       if (merchantData?.qr_code_url) {
         setQrCodeUrl(merchantData.qr_code_url);
       } else {
-        const url = `${getBaseUrl()}/rate/${user.id}`;
+        const url = `${getBaseUrl()}/rate/${merchantId}`;
         const qr = await QRCode.toDataURL(url, {
           width: 400, margin: 2,
           color: { dark: '#2D6A4F', light: '#FFFFFF' },
@@ -117,7 +121,7 @@ export default function QRCodePage() {
       }
     };
     checkAuth();
-  }, [router]);
+  }, [router, activeMerchantId]);
 
   const downloadQR = () => {
     if (!qrCodeUrl) return;
@@ -129,7 +133,7 @@ export default function QRCodePage() {
 
   const copyLink = () => {
     if (!user) return;
-    navigator.clipboard.writeText(`${getBaseUrl()}/rate/${user.id}`);
+    navigator.clipboard.writeText(`${getBaseUrl()}/rate/${activeMerchantId || user.id}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -181,7 +185,7 @@ export default function QRCodePage() {
     setOrdering(false);
   };
 
-  const reviewUrl = user ? `${getBaseUrl()}/rate/${user.id}` : '';
+  const reviewUrl = user ? `${getBaseUrl()}/rate/${activeMerchantId || user.id}` : '';
 
   if (!user || !merchant) {
     return (

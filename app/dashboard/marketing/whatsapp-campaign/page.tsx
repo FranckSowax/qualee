@@ -9,6 +9,7 @@ import { EXEMPT_EMAILS } from '@/lib/config/admin';
 import { HelpCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { useTranslation } from 'react-i18next';
 import '@/lib/i18n/config';
 import {
@@ -187,6 +188,7 @@ function TemplatePreview({ template, variables }: { template: WhatsAppTemplate; 
 export default function WhatsAppCampaignPage() {
   const { t } = useTranslation();
   const router = useRouter();
+  const { activeMerchantId } = useActiveMerchant();
   const [merchant, setMerchant] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const fileInputRefs = useRef<{ [key: string]: HTMLInputElement | null }>({});
@@ -240,10 +242,12 @@ export default function WhatsAppCampaignPage() {
     const fetchMerchant = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
+        const merchantId = activeMerchantId || user.id;
+
         const { data } = await supabase
           .from('merchants')
           .select('*')
-          .eq('id', user.id)
+          .eq('id', merchantId)
           .single();
         setMerchant(data);
 
@@ -251,7 +255,7 @@ export default function WhatsAppCampaignPage() {
         const { count } = await supabase
           .from('loyalty_clients')
           .select('id', { count: 'exact', head: true })
-          .eq('merchant_id', user.id);
+          .eq('merchant_id', merchantId);
         setLoyaltyClientCount(count || 0);
         setGateChecked(true);
 
@@ -262,16 +266,16 @@ export default function WhatsAppCampaignPage() {
         }
 
         // Fetch saved campaigns
-        fetchSavedCampaigns(user.id);
+        fetchSavedCampaigns(merchantId);
         // Fetch templates
-        fetchTemplates(user.id);
+        fetchTemplates(merchantId);
         // Fetch credits
-        fetchCredits(user.id);
+        fetchCredits(merchantId);
       }
       setLoading(false);
     };
     fetchMerchant();
-  }, []);
+  }, [activeMerchantId]);
 
   // ─── Template fetching ──────────────────────────────────
   const fetchTemplates = async (merchantId: string) => {

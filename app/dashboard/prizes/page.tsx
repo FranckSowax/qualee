@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import '@/lib/i18n/config';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -101,6 +102,7 @@ export default function PrizesPage() {
     { id: 'config', icon: <Settings2 className="w-4 h-4" />, label: isFr ? 'Configuration & Aper\u00E7u' : 'Configuration & Preview' },
   ];
 
+  const { activeMerchantId } = useActiveMerchant();
   const [user, setUser] = useState<any>(null);
   const [merchant, setMerchant] = useState<any>(null);
   const [prizes, setPrizes] = useState<Prize[]>([]);
@@ -139,10 +141,13 @@ export default function PrizesPage() {
 
       setUser(user);
 
+      // Operate on the active establishment (defaults to the logged-in account).
+      const merchantId = activeMerchantId || user.id;
+
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', merchantId)
         .single();
 
       setMerchant(merchantData);
@@ -161,11 +166,11 @@ export default function PrizesPage() {
         setSegmentColors(merchantData.segment_colors);
       }
 
-      fetchPrizes(user.id);
+      fetchPrizes(merchantId);
     };
 
     checkAuth();
-  }, [router]);
+  }, [router, activeMerchantId]);
 
   const fetchPrizes = async (merchantId: string) => {
     const { data } = await supabase
@@ -228,7 +233,7 @@ export default function PrizesPage() {
       }
 
       const prizeData = {
-        merchant_id: user.id,
+        merchant_id: activeMerchantId || user.id,
         name: formData.name,
         description: formData.description,
         probability: formData.probability,
@@ -288,7 +293,7 @@ export default function PrizesPage() {
     if (!confirm(isFr ? 'Voulez-vous vraiment supprimer ce prix ?' : 'Are you sure you want to delete this prize?')) return;
 
     await supabase.from('prizes').delete().eq('id', prizeId);
-    fetchPrizes(user.id);
+    fetchPrizes(activeMerchantId || user.id);
   };
 
   // Apply a wheel theme
@@ -370,7 +375,7 @@ export default function PrizesPage() {
           prize_quantities: prizeQuantities,
           segment_colors: segmentColors,
         })
-        .eq('id', user.id);
+        .eq('id', activeMerchantId || user.id);
 
       if (error) throw error;
 

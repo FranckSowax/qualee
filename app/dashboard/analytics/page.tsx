@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { ChartAreaInteractive } from '@/components/dashboard/ChartAreaInteractive';
 import { useTranslation } from 'react-i18next';
@@ -37,6 +38,7 @@ interface RatingDistribution {
 export default function AnalyticsPage() {
   const router = useRouter();
   const { t, i18n } = useTranslation(undefined, { useSuspense: false });
+  const { activeMerchantId } = useActiveMerchant();
   const [user, setUser] = useState<any>(null);
   const [merchant, setMerchant] = useState<any>(null);
   const [feedbackData, setFeedbackData] = useState<FeedbackItem[]>([]);
@@ -68,10 +70,12 @@ export default function AnalyticsPage() {
 
       setUser(user);
 
+      const merchantId = activeMerchantId || user.id;
+
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', merchantId)
         .single();
 
       setMerchant(merchantData);
@@ -79,14 +83,14 @@ export default function AnalyticsPage() {
       const { data: allFeedback } = await supabase
         .from('feedback')
         .select('*')
-        .eq('merchant_id', user.id)
+        .eq('merchant_id', merchantId)
         .order('created_at', { ascending: false });
 
       // Load loyalty clients to reconcile names from phone/email
       const { data: loyaltyClients } = await supabase
         .from('loyalty_clients')
         .select('name, phone, email')
-        .eq('merchant_id', user.id)
+        .eq('merchant_id', merchantId)
         .not('name', 'is', null);
 
       const map: Record<string, string> = {};
@@ -100,7 +104,7 @@ export default function AnalyticsPage() {
       const { data: spinsData } = await supabase
         .from('spins')
         .select('*')
-        .eq('merchant_id', user.id);
+        .eq('merchant_id', merchantId);
 
       if (allFeedback) {
         setFeedbackData(allFeedback);
@@ -172,7 +176,7 @@ export default function AnalyticsPage() {
     };
 
     checkAuth();
-  }, [router]);
+  }, [router, activeMerchantId]);
 
   const calculateTrend = (current: number, previous: number): { value: number; isPositive: boolean } => {
     if (previous === 0) return { value: current > 0 ? 100 : 0, isPositive: current >= 0 };

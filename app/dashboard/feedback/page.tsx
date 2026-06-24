@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Pagination, PaginationInfo } from '@/components/ui/pagination';
@@ -26,6 +27,7 @@ const PAGE_SIZE = 10;
 export default function FeedbackPage() {
   const router = useRouter();
   const { t } = useTranslation(undefined, { useSuspense: false });
+  const { activeMerchantId } = useActiveMerchant();
   const [user, setUser] = useState<any>(null);
   const [merchant, setMerchant] = useState<any>(null);
   const [feedback, setFeedback] = useState<Feedback[]>([]);
@@ -43,18 +45,20 @@ export default function FeedbackPage() {
 
       setUser(user);
 
+      const merchantId = activeMerchantId || user.id;
+
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', merchantId)
         .single();
 
       setMerchant(merchantData);
-      fetchFeedback(user.id);
+      fetchFeedback(merchantId);
     };
 
     checkAuth();
-  }, [router]);
+  }, [router, activeMerchantId]);
 
   const fetchFeedback = async (merchantId: string) => {
     const { data } = await supabase

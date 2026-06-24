@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { useTranslation } from 'react-i18next';
 import '@/lib/i18n/config';
 import {
@@ -84,6 +85,7 @@ function SendCampaignPage() {
 
   const templateVariables = variablesJson ? JSON.parse(variablesJson) : {};
 
+  const { activeMerchantId } = useActiveMerchant();
   const [merchant, setMerchant] = useState<any>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [loyaltyClientCount, setLoyaltyClientCount] = useState<number>(0);
@@ -121,9 +123,11 @@ function SendCampaignPage() {
         return;
       }
 
+      const merchantId = activeMerchantId || user.id;
+
       // Fetch credit balance
       try {
-        const creditRes = await fetch(`/api/whatsapp/campaign/send?merchantId=${user.id}`);
+        const creditRes = await fetch(`/api/whatsapp/campaign/send?merchantId=${merchantId}`);
         if (creditRes.ok) {
           const creditData = await creditRes.json();
           setCredits(creditData.credits || 0);
@@ -134,7 +138,7 @@ function SendCampaignPage() {
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', merchantId)
         .single();
       setMerchant(merchantData);
 
@@ -142,7 +146,7 @@ function SendCampaignPage() {
       const { count } = await supabase
         .from('loyalty_clients')
         .select('id', { count: 'exact', head: true })
-        .eq('merchant_id', user.id);
+        .eq('merchant_id', merchantId);
       setLoyaltyClientCount(count || 0);
       setGateChecked(true);
 
@@ -154,10 +158,10 @@ function SendCampaignPage() {
 
       if (isTemplateMode) {
         // ─── Template mode: fetch from BOTH feedback + loyalty_clients ───
-        await fetchAllRecipients(user.id);
+        await fetchAllRecipients(merchantId);
       } else {
         // ─── Carousel mode: fetch from feedback only (existing) ────────
-        await fetchFeedbackCustomers(user.id);
+        await fetchFeedbackCustomers(merchantId);
       }
 
       // Load carousel campaign data from localStorage (if not template mode)
@@ -172,7 +176,7 @@ function SendCampaignPage() {
     };
 
     fetchData();
-  }, [router, isTemplateMode]);
+  }, [router, isTemplateMode, activeMerchantId]);
 
   // ─── Fetch from feedback only (carousel legacy) ─────────────────────
   const fetchFeedbackCustomers = async (userId: string) => {

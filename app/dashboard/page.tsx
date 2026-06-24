@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -54,6 +55,7 @@ interface ChartDataItem {
 export default function DashboardPage() {
   const router = useRouter();
   const { t, i18n } = useTranslation(undefined, { useSuspense: false });
+  const { activeMerchantId } = useActiveMerchant();
   const [user, setUser] = useState<DashboardUser | null>(null);
   const [merchant, setMerchant] = useState<DashboardMerchant | null>(null);
   const [recentActivity, setRecentActivity] = useState<ActivityItem[]>([]);
@@ -90,11 +92,13 @@ export default function DashboardPage() {
 
       setUser(user);
 
+      const merchantId = activeMerchantId || user.id;
+
       // Try to fetch merchant
       let { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', merchantId)
         .maybeSingle();
 
       // If no merchant, call ensure-merchant endpoint to create/sync it
@@ -115,14 +119,14 @@ export default function DashboardPage() {
       const { data: feedbackData } = await supabase
         .from('feedback')
         .select('rating, is_positive, created_at, comment, customer_email, customer_phone')
-        .eq('merchant_id', user.id)
+        .eq('merchant_id', merchantId)
         .order('created_at', { ascending: false });
 
       // Load loyalty clients to reconcile names from phone/email
       const { data: loyaltyClients } = await supabase
         .from('loyalty_clients')
         .select('name, phone, email')
-        .eq('merchant_id', user.id)
+        .eq('merchant_id', merchantId)
         .not('name', 'is', null);
 
       const loyaltyMap: Record<string, string> = {};
@@ -135,12 +139,12 @@ export default function DashboardPage() {
       const { count: spinsCount } = await supabase
         .from('spins')
         .select('*', { count: 'exact', head: true })
-        .eq('merchant_id', user.id);
+        .eq('merchant_id', merchantId);
 
       const { data: couponsData } = await supabase
         .from('coupons')
         .select('used')
-        .eq('merchant_id', user.id);
+        .eq('merchant_id', merchantId);
 
       const totalReviews = feedbackData?.length || 0;
       const avgRating = (feedbackData || []).reduce((sum, f) => sum + f.rating, 0) / (totalReviews || 1);
@@ -216,7 +220,7 @@ export default function DashboardPage() {
     };
 
     checkAuth();
-  }, [router]);
+  }, [router, activeMerchantId]);
 
   if (!user || !merchant) {
     return (
@@ -229,11 +233,11 @@ export default function DashboardPage() {
     );
   }
 
-  const reviewUrl = `${process.env.NEXT_PUBLIC_APP_URL || (typeof window !== 'undefined' ? window.location.origin : '')}/rate/${user.id}`;
+  const reviewUrl = `${process.env.NEXT_PUBLIC_APP_URL || (typeof window !== 'undefined' ? window.location.origin : '')}/rate/${activeMerchantId || user.id}`;
 
   const handleCopyLink = () => {
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
-    navigator.clipboard.writeText(`${baseUrl}/rate/${user.id}`);
+    navigator.clipboard.writeText(`${baseUrl}/rate/${activeMerchantId || user.id}`);
     setLinkCopied(true);
     setTimeout(() => setLinkCopied(false), 2000);
   };

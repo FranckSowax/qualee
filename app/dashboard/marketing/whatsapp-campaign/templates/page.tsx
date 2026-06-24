@@ -9,6 +9,7 @@ import { EXEMPT_EMAILS } from '@/lib/config/admin';
 import { HelpCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import {
   FileText,
   RefreshCw,
@@ -199,6 +200,7 @@ function LivePreview({
 
 export default function WhatsAppTemplatesPage() {
   const router = useRouter();
+  const { activeMerchantId } = useActiveMerchant();
   const [merchant, setMerchant] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -239,7 +241,8 @@ export default function WhatsAppTemplatesPage() {
         router.push('/login');
         return;
       }
-      const { data } = await supabase.from('merchants').select('*').eq('id', user.id).single();
+      const merchantId = activeMerchantId || user.id;
+      const { data } = await supabase.from('merchants').select('*').eq('id', merchantId).single();
       if (!data) {
         router.push('/login');
         return;
@@ -250,7 +253,7 @@ export default function WhatsAppTemplatesPage() {
       const { count } = await supabase
         .from('loyalty_clients')
         .select('id', { count: 'exact', head: true })
-        .eq('merchant_id', user.id);
+        .eq('merchant_id', merchantId);
       setLoyaltyClientCount(count || 0);
       setGateChecked(true);
 
@@ -263,7 +266,7 @@ export default function WhatsAppTemplatesPage() {
       setLoading(false);
     };
     init();
-  }, [router]);
+  }, [router, activeMerchantId]);
 
   useEffect(() => {
     if (merchant?.id) {

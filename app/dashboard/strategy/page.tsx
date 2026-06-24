@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import '@/lib/i18n/config';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -37,6 +38,7 @@ export default function StrategyPage() {
     { id: 'routing', icon: <Route className="w-4 h-4" />, label: isFr ? 'Routage' : 'Routing' },
   ];
 
+  const { activeMerchantId } = useActiveMerchant();
   const [user, setUser] = useState<any>(null);
   const [merchant, setMerchant] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -83,10 +85,12 @@ export default function StrategyPage() {
 
       setUser(user);
 
+      const merchantId = activeMerchantId || user.id;
+
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', merchantId)
         .single();
 
       setMerchant(merchantData);
@@ -118,7 +122,7 @@ export default function StrategyPage() {
     };
 
     checkAuth();
-  }, [router]);
+  }, [router, activeMerchantId]);
 
   const handleDayChange = (dayIndex: number, platform: string) => {
     const newSchedule = [...weeklySchedule];
@@ -147,7 +151,7 @@ export default function StrategyPage() {
       const { error } = await supabase
         .from('merchants')
         .update(updates)
-        .eq('id', user.id);
+        .eq('id', activeMerchantId || user.id);
 
       if (error) throw error;
 
@@ -157,7 +161,7 @@ export default function StrategyPage() {
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', activeMerchantId || user.id)
         .single();
       setMerchant(merchantData);
     } catch (error: any) {

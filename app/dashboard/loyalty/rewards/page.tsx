@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
+import { useActiveMerchant } from '@/contexts/ActiveMerchantContext';
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { useTranslation } from 'react-i18next';
 import '@/lib/i18n/config';
@@ -68,6 +69,7 @@ const typeColors: Record<RewardType, { bg: string; text: string; accent: string 
 export default function RewardsPage() {
   const { t } = useTranslation();
   const router = useRouter();
+  const { activeMerchantId } = useActiveMerchant();
   const [merchant, setMerchant] = useState<Merchant | null>(null);
   const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,11 +87,13 @@ export default function RewardsPage() {
         return;
       }
 
+      const merchantId = activeMerchantId || user.id;
+
       // Fetch merchant
       const { data: merchantData } = await supabase
         .from('merchants')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', merchantId)
         .single();
 
       if (!merchantData) {
@@ -100,7 +104,7 @@ export default function RewardsPage() {
       setMerchant(merchantData);
 
       // Fetch rewards
-      const res = await fetch(`/api/loyalty/rewards?merchantId=${user.id}`);
+      const res = await fetch(`/api/loyalty/rewards?merchantId=${merchantId}`);
       if (res.ok) {
         const data = await res.json();
         setRewards(data.rewards || []);
@@ -110,7 +114,7 @@ export default function RewardsPage() {
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, [router, activeMerchantId]);
 
   useEffect(() => {
     fetchData();

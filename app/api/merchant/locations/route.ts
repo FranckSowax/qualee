@@ -1,11 +1,19 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
+import { randomBytes } from 'crypto';
 import { isExemptEmail } from '@/lib/config/admin';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
+
+/** Generate a readable, strong temporary password for a new establishment account. */
+function generateTempPassword(): string {
+  // ~12 url-safe chars + guaranteed symbol/digit to satisfy any policy.
+  const base = randomBytes(9).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(0, 10);
+  return `${base}9!`;
+}
 
 // Tier limits for max additional locations (child establishments)
 const TIER_MAX_LOCATIONS: Record<string, number> = {
@@ -115,10 +123,38 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Create the new location as a merchant row
+    // 1. Create the auth account for the establishment so it can log in
+    //    independently, and so merchant.id == auth.users.id (the invariant the
+    //    whole app relies on).
+    const tempPassword = generateTempPassword();
+    const { data: created, error: authError } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: tempPassword,
+      email_confirm: true,
+      user_metadata: { is_establishment: true, parent_merchant_id: parentMerchantId },
+    });
+
+    if (authError || !created?.user) {
+      console.error('[LOCATIONS POST] Auth create error:', authError);
+      const alreadyExists = authError?.code === 'email_exists' ||
+        /already.*registered|already.*exists/i.test(authError?.message || '');
+      return NextResponse.json(
+        {
+          error: alreadyExists
+            ? 'Cet email est déjà utilisé par un compte. Choisissez un autre email.'
+            : 'Impossible de créer le compte de l\'établissement.',
+        },
+        { status: alreadyExists ? 409 : 500 }
+      );
+    }
+
+    const authUserId = created.user.id;
+
+    // 2. Create the merchant row with the same id as the auth user.
     const { data: newLocation, error: insertError } = await supabaseAdmin
       .from('merchants')
       .insert({
+        id: authUserId,
         email,
         business_name: parent.business_name,
         location_name: locationName,
@@ -132,10 +168,16 @@ export async function POST(request: NextRequest) {
 
     if (insertError) {
       console.error('[LOCATIONS POST] Insert error:', insertError);
+      // Roll back the orphaned auth user so the email can be reused.
+      await supabaseAdmin.auth.admin.deleteUser(authUserId).catch(() => {});
       return NextResponse.json({ error: insertError.message }, { status: 500 });
     }
 
-    return NextResponse.json({ location: newLocation }, { status: 201 });
+    // Return the temporary password ONCE so the HQ can hand it to the establishment.
+    return NextResponse.json(
+      { location: newLocation, credentials: { email, tempPassword } },
+      { status: 201 }
+    );
   } catch (error) {
     console.error('[LOCATIONS POST] Error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
